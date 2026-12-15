@@ -17,10 +17,14 @@ interface TrustContextType {
 
 const TrustContext = createContext<TrustContextType | undefined>(undefined);
 
+// Umami analytics (page views only, no cookies, no file data) is the one allowed outbound host.
+const ALLOWED_HOSTS = ['cloud.umami.is'];
+
 function isExternal(url: string): boolean {
   try {
     const parsed = new URL(url, window.location.origin);
     if (parsed.protocol === 'ws:' || parsed.protocol === 'wss:') return false;
+    if (ALLOWED_HOSTS.includes(parsed.hostname)) return false;
     if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') return false;
     return parsed.origin !== window.location.origin;
   } catch {

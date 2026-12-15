@@ -84,7 +84,7 @@ export default function NetworkMonitor() {
             <span className="text-gray-600">$</span> Patching XMLHttpRequest.open — intercepting outbound requests
           </p>
           <p className="text-gray-500 mb-3">
-            <span className="text-gray-600">$</span> Firewall active. All external requests will be blocked.
+            <span className="text-gray-600">$</span> Firewall active. Outbound fetch and XHR requests are blocked (except anonymous page-view analytics).
           </p>
 
           {blockedRequests.length === 0 ? (
@@ -119,7 +119,7 @@ export default function NetworkMonitor() {
         <Terminal className="w-5 h-5 text-indigo-500 mt-0.5 shrink-0" />
         <p className="text-sm text-gray-500">
           Unfiled patches <code className="text-indigo-600 bg-gray-100 px-1 py-0.5 rounded text-xs">window.fetch</code> and <code className="text-indigo-600 bg-gray-100 px-1 py-0.5 rounded text-xs">XMLHttpRequest</code> to
-          block all external requests before they leave your browser. Click "Test it" to try — it gets blocked.
+          block outbound fetch and XHR requests before they leave your browser, apart from the anonymous page-view counter (Umami). Click "Test it" to try — it gets blocked.
         </p>
       </div>
     </div>

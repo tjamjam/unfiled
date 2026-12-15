@@ -1,6 +1,6 @@
 # Unfiled
 
-**Privacy-first PDF toolkit.** Merge, split, compress, and organize PDFs entirely in your browser. No uploads, no servers, no tracking.
+**Privacy-first PDF toolkit.** Merge, split, compress, and organize PDFs entirely in your browser. No uploads, no servers. The only outbound request is an anonymous page-view count (Umami Cloud, no cookies); your files are never sent anywhere.
 
 ## Why?
 
