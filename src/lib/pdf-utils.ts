@@ -120,21 +120,12 @@ export async function imagesToPdf(files: File[]): Promise<Uint8Array> {
 }
 
 export async function compressPdf(file: File): Promise<Uint8Array> {
-  const sourcePdf = await loadPdf(file);
-  // pdf-lib can remove unused objects and compress during save
-  const newPdf = await PDFDocument.create();
-  const pages = await newPdf.copyPages(sourcePdf, sourcePdf.getPageIndices());
-  pages.forEach((page) => newPdf.addPage(page));
-
-  // Copy metadata
-  const sourceTitle = sourcePdf.getTitle();
-  const sourceAuthor = sourcePdf.getAuthor();
-  const sourceSubject = sourcePdf.getSubject();
-  if (sourceTitle) newPdf.setTitle(sourceTitle);
-  if (sourceAuthor) newPdf.setAuthor(sourceAuthor);
-  if (sourceSubject) newPdf.setSubject(sourceSubject);
-
-  return newPdf.save();
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  // Save the loaded document directly so the catalog (outlines, forms, names) survives.
+  const pdf = await PDFDocument.load(bytes);
+  const saved = await pdf.save({ useObjectStreams: true });
+  // Never return a file larger than the input.
+  return saved.length < bytes.length ? saved : bytes;
 }
 
 export function downloadFile(data: Uint8Array, filename: string) {
