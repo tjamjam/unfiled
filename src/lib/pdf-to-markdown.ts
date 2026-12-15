@@ -67,7 +67,7 @@ export async function pdfToMarkdown(file: File): Promise<string> {
 
 interface StructNode {
   role: string;
-  children?: (StructNode | { type: string; id?: number })[];
+  children?: (StructNode | { type: string; id?: string | number })[];
 }
 
 async function tryTaggedExtraction(
@@ -85,10 +85,15 @@ async function tryTaggedExtraction(
 
   // Structure tree exists — extract text with semantic roles
   const markdownParts: string[] = [];
+  let pageChars = 0;
+  let taggedChars = 0;
+  const usedIds = new Set<string>();
 
   for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
     const page = await pdf.getPage(pageNum);
-    const textContent = await page.getTextContent();
+    const textContent = await page.getTextContent({
+      includeMarkedContent: true,
+    });
     let tree: StructNode | null = null;
     try {
       tree = (await page.getStructTree()) as StructNode | null;
@@ -97,30 +102,71 @@ async function tryTaggedExtraction(
     }
     if (!tree) continue;
 
-    // Build a map from content item index to text
-    const textItems: string[] = [];
-    for (const item of textContent.items) {
-      if ('str' in item) {
-        textItems.push(item.str);
-      }
-    }
+    const { byId, totalChars } = groupByMarkedContent(textContent.items);
+    pageChars += totalChars;
 
     // Walk the structure tree and collect text by role
-    const pageMarkdown = walkStructTree(tree, textItems);
+    const pageMarkdown = walkStructTree(tree, byId, usedIds);
+    for (const id of usedIds) taggedChars += byId.get(id)?.length ?? 0;
+    usedIds.clear();
     if (pageMarkdown.trim()) {
       markdownParts.push(pageMarkdown.trim());
     }
   }
 
   if (markdownParts.length === 0) return null;
+  // Structure tree doesn't account for most of the page text: don't trust it
+  if (pageChars > 0 && taggedChars / pageChars < MIN_TAGGED_COVERAGE) {
+    return null;
+  }
   const result = markdownParts.join('\n\n---\n\n');
   return collapseBlankLines(result).trim();
 }
 
+const MIN_TAGGED_COVERAGE = 0.6;
+
+/**
+ * Group text by marked-content id. A leaf in the structure tree refers to a
+ * marked-content sequence, which can hold many text items (one paragraph is
+ * often many). Text inside nested sequences counts toward every open id.
+ */
+function groupByMarkedContent(items: unknown[]): {
+  byId: Map<string, string>;
+  totalChars: number;
+} {
+  const byId = new Map<string, string>();
+  // One entry per open marked-content sequence; null if it has no id
+  const stack: (string | null)[] = [];
+  let totalChars = 0;
+
+  for (const raw of items) {
+    const item = raw as {
+      type?: string;
+      id?: string;
+      str?: string;
+      hasEOL?: boolean;
+    };
+    if (item.type === 'beginMarkedContentProps') {
+      stack.push(item.id ?? null);
+    } else if (item.type === 'beginMarkedContent') {
+      stack.push(null);
+    } else if (item.type === 'endMarkedContent') {
+      stack.pop();
+    } else if (typeof item.str === 'string') {
+      const text = item.hasEOL ? item.str + ' ' : item.str;
+      totalChars += item.str.length;
+      for (const id of stack) {
+        if (id) byId.set(id, (byId.get(id) ?? '') + text);
+      }
+    }
+  }
+  return { byId, totalChars };
+}
+
 function walkStructTree(
   node: StructNode,
-  textItems: string[],
-  itemIndex: { current: number } = { current: 0 }
+  textById: Map<string, string>,
+  usedIds: Set<string>
 ): string {
   const role = node.role?.toUpperCase() || '';
 
@@ -130,12 +176,17 @@ function walkStructTree(
   const childTexts: string[] = [];
   for (const child of node.children) {
     if ('role' in child) {
-      childTexts.push(walkStructTree(child as StructNode, textItems, itemIndex));
+      childTexts.push(walkStructTree(child as StructNode, textById, usedIds));
     } else {
-      // Leaf content node — consume next text item
-      if (itemIndex.current < textItems.length) {
-        childTexts.push(textItems[itemIndex.current]);
-        itemIndex.current++;
+      // Leaf content node: look up its marked-content sequence by id
+      const leaf = child as { type: string; id?: string | number };
+      if (leaf.type === 'content' && leaf.id !== undefined) {
+        const id = String(leaf.id);
+        const text = textById.get(id);
+        if (text !== undefined && !usedIds.has(id)) {
+          usedIds.add(id);
+          childTexts.push(text);
+        }
       }
     }
   }
@@ -205,13 +256,14 @@ async function heuristicExtraction(
     const page = await pdf.getPage(pageNum);
     const textContent = await page.getTextContent();
     const items: TextItem[] = [];
+    await page.getOperatorList().catch(() => null); // loads fonts into commonObjs
 
     for (const item of textContent.items) {
       if (!('str' in item) || !item.str.trim()) continue;
 
       const tx = item.transform;
       const fontSize = Math.sqrt(tx[0] * tx[0] + tx[1] * tx[1]);
-      const fontName = item.fontName || '';
+      const fontName = resolveFontName(page, item.fontName || '');
 
       items.push({
         text: item.str,
@@ -276,6 +328,19 @@ async function heuristicExtraction(
 
   const result = markdownParts.join('\n\n---\n\n');
   return collapseBlankLines(result).trim();
+}
+
+// pdf.js gives internal ids (g_d0_f1); the real name lives in commonObjs
+function resolveFontName(page: pdfjsLib.PDFPageProxy, id: string): string {
+  try {
+    if (id && page.commonObjs.has(id)) {
+      const font = page.commonObjs.get(id) as { name?: string } | null;
+      if (font?.name) return font.name;
+    }
+  } catch {
+    // font not loaded
+  }
+  return id;
 }
 
 function groupIntoLines(items: TextItem[]): Line[] {
