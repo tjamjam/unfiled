@@ -59,7 +59,7 @@ export default function CompressTool() {
         onFilesSelected={handleFileSelected}
         multiple={false}
         label="Drop a PDF to compress"
-        description="We'll optimize it by removing unused objects and metadata"
+        description="We'll optimize it by repacking its internal structure"
       />
 
       {file && (
@@ -81,7 +81,7 @@ export default function CompressTool() {
             icon={<Minimize2 className="w-5 h-5" />}
           />
           <p className="mt-2 text-sm text-gray-500">
-            Note: Client-side compression removes unused objects and metadata. For maximum
+            Note: Client-side compression repacks the PDF structure and keeps bookmarks and form fields. For maximum
             compression (image downsampling), a server-side tool like Ghostscript is needed.
           </p>
         </div>
