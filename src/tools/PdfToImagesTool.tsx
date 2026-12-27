@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
-import { FileImage, Download, Loader2 } from 'lucide-react';
-import { FileDown } from 'lucide-react';
+import { FileImage, FileDown, Download, Loader2, Archive } from 'lucide-react';
+import { zipSync } from 'fflate';
 import ToolHeader from '../components/ToolHeader';
 import FileDropzone from '../components/FileDropzone';
 import { generateThumbnails, renderPageAsBlob } from '../lib/pdf-thumbnails';
@@ -15,6 +15,7 @@ export default function PdfToImagesTool() {
   const [scale, setScale] = useState(2);
   const [downloadingPage, setDownloadingPage] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
+  const [zipProgress, setZipProgress] = useState<number | null>(null);
 
   const handleFilesSelected = useCallback(async (files: File[]) => {
     const pdf = files[0];
@@ -52,6 +53,35 @@ export default function PdfToImagesTool() {
       alert('Failed to render page. Please try again.');
     } finally {
       setDownloadingPage(null);
+    }
+  };
+
+  const handleDownloadAll = async () => {
+    if (!file || downloadingPage !== null || zipProgress !== null) return;
+    const ext = format === 'image/png' ? 'png' : 'jpg';
+    const files: Record<string, Uint8Array> = {};
+    try {
+      // Sequential to keep memory low at high scales
+      for (let i = 1; i <= thumbnails.length; i++) {
+        setZipProgress(i);
+        const blob = await renderPageAsBlob(file, i, format, scale);
+        files[`page-${i}.${ext}`] = new Uint8Array(await blob.arrayBuffer());
+      }
+      // Images are already compressed, so store without deflate
+      const zip = zipSync(files, { level: 0 });
+      const url = URL.createObjectURL(new Blob([zip as BlobPart], { type: 'application/zip' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${file.name.replace(/\.pdf$/i, '')}-pages.zip`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Failed to render pages:', err);
+      alert('Failed to render pages. Please try again.');
+    } finally {
+      setZipProgress(null);
     }
   };
 
@@ -105,6 +135,23 @@ export default function PdfToImagesTool() {
             </div>
 
             <div className="flex items-center gap-3">
+              <button
+                onClick={handleDownloadAll}
+                disabled={zipProgress !== null || downloadingPage !== null}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg bg-gray-900 text-white hover:bg-gray-800 disabled:opacity-60"
+              >
+                {zipProgress !== null ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Rendering {zipProgress}/{thumbnails.length}
+                  </>
+                ) : (
+                  <>
+                    <Archive className="w-4 h-4" />
+                    Download all (ZIP)
+                  </>
+                )}
+              </button>
               {/* Format toggle */}
               <div className="flex rounded-lg border border-gray-200 overflow-hidden">
                 {(['image/png', 'image/jpeg'] as Format[]).map((f) => (
@@ -149,7 +196,7 @@ export default function PdfToImagesTool() {
                 <button
                   key={i}
                   onClick={() => handlePageDownload(pageNum)}
-                  disabled={isDownloading}
+                  disabled={isDownloading || zipProgress !== null}
                   className="relative rounded-lg overflow-hidden border border-gray-200 bg-white hover:border-indigo-300 hover:shadow-md transition-all duration-200 group cursor-pointer"
                 >
                   <img
