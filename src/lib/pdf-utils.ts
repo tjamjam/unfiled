@@ -17,27 +17,6 @@ export async function mergePdfs(files: File[]): Promise<Uint8Array> {
   return mergedPdf.save();
 }
 
-export async function splitPdf(
-  file: File,
-  ranges: { start: number; end: number }[]
-): Promise<Uint8Array[]> {
-  const sourcePdf = await loadPdf(file);
-  const results: Uint8Array[] = [];
-
-  for (const range of ranges) {
-    const newPdf = await PDFDocument.create();
-    const indices = [];
-    for (let i = range.start; i <= range.end && i < sourcePdf.getPageCount(); i++) {
-      indices.push(i);
-    }
-    const pages = await newPdf.copyPages(sourcePdf, indices);
-    pages.forEach((page) => newPdf.addPage(page));
-    results.push(await newPdf.save());
-  }
-
-  return results;
-}
-
 export async function extractPages(
   file: File,
   pageIndices: number[]
@@ -47,22 +26,6 @@ export async function extractPages(
   const pages = await newPdf.copyPages(sourcePdf, pageIndices);
   pages.forEach((page) => newPdf.addPage(page));
   return newPdf.save();
-}
-
-export async function rotatePdf(
-  file: File,
-  pageRotations: Map<number, number>
-): Promise<Uint8Array> {
-  const pdf = await loadPdf(file);
-  const pages = pdf.getPages();
-
-  for (const [pageIndex, rotation] of pageRotations) {
-    if (pageIndex < pages.length) {
-      pages[pageIndex].setRotation(degrees(rotation));
-    }
-  }
-
-  return pdf.save();
 }
 
 export async function rotateAllPages(
@@ -78,17 +41,6 @@ export async function rotateAllPages(
   }
 
   return pdf.save();
-}
-
-export async function reorderPages(
-  file: File,
-  newOrder: number[]
-): Promise<Uint8Array> {
-  const sourcePdf = await loadPdf(file);
-  const newPdf = await PDFDocument.create();
-  const pages = await newPdf.copyPages(sourcePdf, newOrder);
-  pages.forEach((page) => newPdf.addPage(page));
-  return newPdf.save();
 }
 
 export async function imagesToPdf(files: File[]): Promise<Uint8Array> {
