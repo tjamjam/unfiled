@@ -28,23 +28,6 @@ export async function generateThumbnails(
   return thumbnails;
 }
 
-export async function generateSingleThumbnail(
-  file: File,
-  pageNum: number,
-  scale: number = 0.3
-): Promise<string> {
-  const arrayBuffer = await file.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-  const page = await pdf.getPage(pageNum);
-  const viewport = page.getViewport({ scale });
-  const canvas = document.createElement('canvas');
-  canvas.width = viewport.width;
-  canvas.height = viewport.height;
-  const ctx = canvas.getContext('2d')!;
-  await page.render({ canvasContext: ctx, viewport, canvas } as any).promise;
-  return canvas.toDataURL('image/png');
-}
-
 export async function renderPageAsBlob(
   file: File,
   pageNum: number,
@@ -70,10 +53,4 @@ export async function renderPageAsBlob(
       format === 'image/jpeg' ? 0.92 : undefined
     );
   });
-}
-
-export async function getPageCount(file: File): Promise<number> {
-  const arrayBuffer = await file.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-  return pdf.numPages;
 }
